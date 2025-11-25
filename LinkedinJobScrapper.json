@@ -1,0 +1,293 @@
+{
+  "name": "LinkedinJobScrapper",
+  "nodes": [
+    {
+      "parameters": {
+        "fieldToSplitOut": "links",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1152,
+        0
+      ],
+      "id": "f463fccd-8aa5-46d2-a764-2fcee05a0fb2",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        448,
+        272
+      ],
+      "id": "5d4c0b77-70b9-4130-9fe0-06551281096e",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "chatId": "580885254",
+        "text": "=@Jobscrapperrbot\nTitle: {{ $('Parse').item.json.title }}\nCompany: {{ $('Parse').item.json.company }}\nLocation: {{ $('Parse').item.json.location }}\n\nApply: {{ $('Parse').item.json.link }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        992,
+        448
+      ],
+      "id": "d268f76f-98b2-48d0-9be7-9777f69c121a",
+      "name": "Telegram",
+      "webhookId": "17b9ebe8-c8d4-4bd9-ad20-45842ddc2c00",
+      "credentials": {
+        "telegramApi": {
+          "id": "yyp7XtYkONrodnxq",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://www.linkedin.com/jobs/search/?keywords=Security+Consultant&location=india&f_TPR=r3600",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        528,
+        0
+      ],
+      "id": "94ab7c78-e2d4-430e-8cbc-a6de546b9407",
+      "name": "Scrape Last 24 hours Job"
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "pythonCode": "# Loop over input items and add a new field called 'myNewField' to the JSON of each one\nfrom urllib.parse import urlparse, urlunparse\nfrom bs4 import BeautifulSoup\n\n\nhtml = _input.all()[0]['json']['data']\nsoup = BeautifulSoup(html, 'html.parser')\n\njob_links = soup.select('ul.jobs-search__results-list li div a[class*=\"base-card\"]')\n\n\n\njob_urls = []\nfor a_tag in job_links:\n    href = a_tag.get('href')\n    if href:\n\n        parsed = urlparse(href)\n        parsed_new = parsed._replace(netloc=\"www.linkedin.com\")\n        new_url = urlunparse(parsed_new)\n        job_urls.append(new_url)\n\n\n\n\nreturn {\"links\": job_urls}\n\n\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        0
+      ],
+      "id": "2d74c07c-8f90-46cc-9a30-ee4ec0eb7288",
+      "name": "Extract Job Links"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.links }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        864,
+        288
+      ],
+      "id": "bbc1ea94-005f-4264-b023-f16c8d8818df",
+      "name": "Scrape Each Job",
+      "retryOnFail": true,
+      "executeOnce": false,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "pythonCode": "from bs4 import BeautifulSoup\n\n\nhtml = _input.all()[0]['json']['data']\nsoup = BeautifulSoup(html, 'html.parser')\n\ntitle = soup.select('div h1')[0].text\ncompany = soup.select('div span a')[0].text.strip()\n\nlocation = soup.select(\"div span[class*='topcard__flavor topcard__flavor--bullet']\")[0].text.strip()\n\njd_container = soup.find(\"div\", class_=\"description__text description__text--rich\")\n\nif jd_container:\n    \n  complete_jd = jd_container.get_text(separator=\"\\n\", strip=True)\n    \nelse:\n    company_jd = \"no jd\"\n\n\nurns = [a.get(\"data-semaphore-content-urn\") for a in soup.select(\"a[data-item-type='semaphore']\")]\n\njob_id =urns[0].split(\":\")[-1]\n\n\napply_link = \"https://www.linkedin.com/jobs/view/\" + job_id\napply_link\n\n\nreturn {\n  \"title\": title,\n  \"company\": company,\n  \"location\": location,\n  \"jd\": complete_jd,\n  \"link\": apply_link\n  \n  \n}\n\n\n\n\n\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        288
+      ],
+      "id": "551b4705-406a-4ee5-8592-776192fa3489",
+      "name": "Parse"
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        688,
+        288
+      ],
+      "id": "121e77bf-5d3e-49c5-9823-04515cbc213d",
+      "name": "Wait",
+      "webhookId": "c9cb4878-ae4d-4b8e-bd37-5395011f7761"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        176,
+        288
+      ],
+      "id": "4711df27-2186-48c9-ab46-bcf4292a1514",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "500890d8-f9a0-4075-8419-664c13f9428f",
+              "name": "resume",
+              "value": "I am a cybersecurity professional with 6+ years of hands-on experience specializing in penetration testing, red teaming, web application security, configuration reviews, and secure architecture assessments. My passion lies in uncovering vulnerabilities before attackers do and helping organizations strengthen their security posture.  Over the years, I have:  🎯 Conducted IT audits and penetration tests across diverse industries, enabling clients to proactively remediate risks.  🎯 Published 5 CVEs across technologies including WordPress, routers, RFID, and SCADA systems — recognized contributions to the global security community.  🎯 Founded Vulnmachines.com, an online penetration testing lab platform (later acquired by TheSecOps Group, UK) that has helped thousands of learners gain real-world security skills.  🎯 Developed SiteScanner, a security testing tool featuring 1000+ payloads covering the OWASP Top 10, used to identify XSS, LFI, RFI, and other web vulnerabilities.  🎯 Shared security knowledge on YouTube @punitdarji1873, where I explain the latest CVEs, web security concepts, and cloud security techniques.  🔑 Technical Foundation: Before transitioning into cybersecurity, I worked as a developer (Python, PHP/Laravel, WordPress, Java, Node-RED) and on IoT/SCADA systems. This background allows me to approach security assessments with a developer’s mindset, bridging the gap between engineering and security.  🎯 What drives me is the challenge of breaking complex systems, discovering new vulnerabilities, and sharing knowledge with the community — whether through research, open-source tools, or training content.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "id": "215d9b93-7237-4e3c-b742-5d0d1ff46e12",
+      "name": "resume"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape Last 24 hours Job": {
+      "main": [
+        [
+          {
+            "node": "Extract Job Links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Job Links": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape Each Job": {
+      "main": [
+        [
+          {
+            "node": "Parse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse": {
+      "main": [
+        [
+          {
+            "node": "Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Scrape Each Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "resume",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "resume": {
+      "main": [
+        [
+          {
+            "node": "Scrape Last 24 hours Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "48c3bb6f-be18-4b34-b680-536aeebfe036",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1891f3b6372176537970dac1c3f26bdbb1da9b8664f5b6545be164c2cec80609"
+  },
+  "id": "56lgEzR8ymRFLbsd",
+  "tags": []
+}
